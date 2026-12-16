@@ -1,0 +1,38 @@
+name: Bot SGMAS
+on:
+  schedule:
+    - cron: '*/5 * * * *'
+  workflow_dispatch:
+concurrency: sgmas
+jobs:
+  bot:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Mirar si hay servicios en cola
+        id: cola
+        run: |
+          N=$(curl -s -X POST "$SUPABASE_URL/rest/v1/rpc/sgmas_pending" \
+            -H "apikey: $KEY" -H "Authorization: Bearer $KEY" -H "Content-Type: application/json" -d '{}')
+          echo "En cola: $N"
+          if [ "$N" -gt 0 ] 2>/dev/null; then echo "hay=1" >> "$GITHUB_OUTPUT"; fi
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+      - uses: actions/checkout@v4
+        if: steps.cola.outputs.hay == '1'
+      - uses: actions/setup-node@v4
+        if: steps.cola.outputs.hay == '1'
+        with: { node-version: 20 }
+      - name: Instalar
+        if: steps.cola.outputs.hay == '1'
+        run: npm install --omit=dev && npx playwright install --with-deps chromium
+      - name: Ejecutar bot
+        if: steps.cola.outputs.hay == '1'
+        run: node worker.js
+        env:
+          ONCE: '1'
+          CAPTURAS: '0'
+          ENVIAR: ${{ vars.ENVIAR }}
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
