@@ -78,6 +78,18 @@ async function rellenarHora(page, etiqueta, hhmm) {
   await c.fill(hhmm.padStart(5, '0'));
 }
 
+// Textos de aviso/error visibles en pantalla (validaciones, avisos emergentes)
+async function avisosVisibles(page) {
+  try {
+    const t = await page.evaluate(() => {
+      const sel = '[role=alert],.alert,.error,.toast,.swal2-popup,.modal,[class*=error],[class*=alert],[class*=toast],[class*=invalid],[class*=msg]';
+      const v = (e) => !!(e.offsetWidth || e.offsetHeight || e.getClientRects().length);
+      return [...document.querySelectorAll(sel)].filter(v).map((e) => (e.innerText || '').trim()).filter(Boolean).join(' | ');
+    });
+    return t.replace(/\s+/g, ' ').slice(0, 250);
+  } catch { return ''; }
+}
+
 // --- El recorrido -----------------------------------------------------
 
 async function enviarServicio({ url, usuario, contrasena, servicio, enviar = false }) {
@@ -122,7 +134,15 @@ async function enviarServicio({ url, usuario, contrasena, servicio, enviar = fal
     // 6. Guardar (botón verde "✓ Guardar", al final del formulario; "Pago" no se toca)
     if (!enviar) return { estado: 'prueba', mensaje: 'Formulario rellenado sin enviar (modo prueba).' };
     await page.getByRole('button', { name: /guardar/i }).last().click();
-    await page.getByText(/listado de servicios/i).waitFor();
+    try {
+      // Tras guardar, SGMAS vuelve al listado (se acepta cualquiera de sus dos titulos)
+      await page.getByText(/listado de servicios/i).or(page.getByText(/servicios precontratados/i)).first().waitFor();
+    } catch {
+      const motivo = await avisosVisibles(page);
+      throw new Error('Tras pulsar Guardar no se llego al listado de SGMAS. ' +
+        (motivo ? 'SGMAS avisa: ' + motivo : 'No se vio ningun aviso.') +
+        ' Comprueba en SGMAS si se guardo antes de reintentar.');
+    }
 
     // 7. Comprobar que aparece en el listado: buscar por la fecha del servicio
     try {

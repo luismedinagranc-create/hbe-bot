@@ -31,7 +31,7 @@ async function unaVuelta() {
   } catch (e) { res = { estado: 'error', mensaje: e.message } }
   const estado = res.estado === 'enviado' ? 'sent' : res.estado === 'prueba' ? 'test' : 'error'
   await rpc('sgmas_finish', { p_job: t.job, p_status: estado, p_msg: res.mensaje })
-  console.log(new Date().toISOString(), t.job, estado, res.mensaje)
+  console.log(new Date().toISOString(), t.job, estado) // sin el mensaje: el registro de GitHub es publico
   return true
 }
 
